@@ -31,12 +31,15 @@ INSTALLED_APPS = [
     'drf_spectacular_sidecar',
     'tenants',
     'accounts',
+    'audit',
+    'documents',
 ]
 
 AUTH_USER_MODEL = 'accounts.User'
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'audit.middleware.CorrelationIdMiddleware',
     'csp.middleware.CSPMiddleware',
     'corsheaders.middleware.CorsMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
@@ -235,6 +238,8 @@ SPECTACULAR_SETTINGS = {
         {'name': 'Roles', 'description': 'Gestión de roles y permisos granulares'},
         {'name': 'Memberships', 'description': 'Membresías de usuarios en la institución'},
         {'name': 'Grants', 'description': 'Asignación y revocación de roles por sede o institución'},
+        {'name': 'Audit', 'description': 'Bitácora de auditoría institucional append-only'},
+        {'name': 'Documents', 'description': 'Almacenamiento privado versionado con hash SHA-256'},
     ],
 }
 
@@ -277,6 +282,9 @@ SECURE_HSTS_PRELOAD = env.bool('SECURE_HSTS_PRELOAD', default=False)
 MFA_ENABLED = env.bool('MFA_ENABLED', default=not DEBUG)
 MFA_ENCRYPTION_KEY = env('MFA_ENCRYPTION_KEY', default='')
 RATELIMIT_ENABLE = env.bool('RATELIMIT_ENABLE', default=True)
+
+PRIVATE_STORAGE_ROOT = env('PRIVATE_STORAGE_ROOT', default=str(BASE_DIR / 'private_storage'))
+MAX_DOCUMENT_UPLOAD_BYTES = env.int('MAX_DOCUMENT_UPLOAD_BYTES', default=10 * 1024 * 1024)
 
 CELERY_BROKER_URL = env('CELERY_BROKER_URL', default='redis://localhost:6379/0')
 CELERY_RESULT_BACKEND = env('CELERY_RESULT_BACKEND', default='redis://localhost:6379/1')

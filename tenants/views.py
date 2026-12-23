@@ -2,6 +2,8 @@ from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework import viewsets
 
 from accounts.permissions import HasTenantPermission
+from audit.models import AuditEvent
+from audit.services import record_audit_event
 
 from .models import Branch
 from .serializers import BranchSerializer
@@ -30,4 +32,27 @@ class BranchViewSet(viewsets.ModelViewSet):
         return Branch.objects.filter(tenant=self.request.tenant_context.tenant)
 
     def perform_create(self, serializer):
-        serializer.save(tenant=self.request.tenant_context.tenant)
+        branch = serializer.save(tenant=self.request.tenant_context.tenant)
+        record_audit_event(
+            tenant=self.request.tenant_context.tenant,
+            actor=self.request.tenant_context.membership,
+            action='branch.create',
+            target_type='branch',
+            target_id=branch.id,
+            outcome=AuditEvent.Outcome.ALLOWED,
+            metadata={'name': branch.name, 'municipality_code': branch.municipality_code},
+            request=self.request,
+        )
+
+    def perform_update(self, serializer):
+        branch = serializer.save()
+        record_audit_event(
+            tenant=self.request.tenant_context.tenant,
+            actor=self.request.tenant_context.membership,
+            action='branch.update',
+            target_type='branch',
+            target_id=branch.id,
+            outcome=AuditEvent.Outcome.ALLOWED,
+            metadata={'status': branch.status},
+            request=self.request,
+        )

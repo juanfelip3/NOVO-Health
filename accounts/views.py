@@ -12,6 +12,9 @@ from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
+from audit.models import AuditEvent
+from audit.services import record_audit_event
+
 from .mfa import (
     build_provisioning_uri,
     decrypt_secret,
@@ -126,6 +129,17 @@ class AuthViewSet(viewsets.ViewSet):
         request.session.pop(SESSION_MFA_PENDING_EXP_KEY, None)
         request.session[SESSION_MFA_VERIFIED_KEY] = False
         context = select_default_context_for_session(request, user)
+        if context is not None:
+            record_audit_event(
+                tenant=context.tenant,
+                actor=context.membership,
+                action='auth.login',
+                target_type='user',
+                target_id=user.id,
+                outcome=AuditEvent.Outcome.ALLOWED,
+                metadata={'mfa': False},
+                request=request,
+            )
 
         return Response(
             {
@@ -207,6 +221,16 @@ class AuthViewSet(viewsets.ViewSet):
             )
 
         set_session_context(request, context)
+        record_audit_event(
+            tenant=context.tenant,
+            actor=context.membership,
+            action='auth.context.switch',
+            target_type='branch' if context.branch else 'tenant',
+            target_id=context.branch.id if context.branch else context.tenant.id,
+            outcome=AuditEvent.Outcome.ALLOWED,
+            metadata={'branch_id': str(context.branch.id) if context.branch else None},
+            request=request,
+        )
         return Response(
             {'context': serialize_tenant_context(context)},
             status=status.HTTP_200_OK,
@@ -434,6 +458,17 @@ class MfaViewSet(viewsets.ViewSet):
         request.session.pop(SESSION_MFA_PENDING_EXP_KEY, None)
         request.session[SESSION_MFA_VERIFIED_KEY] = True
         context = select_default_context_for_session(request, user)
+        if context is not None:
+            record_audit_event(
+                tenant=context.tenant,
+                actor=context.membership,
+                action='auth.login',
+                target_type='user',
+                target_id=user.id,
+                outcome=AuditEvent.Outcome.ALLOWED,
+                metadata={'mfa': True},
+                request=request,
+            )
 
         return Response(
             {
@@ -468,7 +503,30 @@ class RoleViewSet(viewsets.ModelViewSet):
         return Role.objects.filter(tenant=self.request.tenant_context.tenant)
 
     def perform_create(self, serializer):
-        serializer.save(tenant=self.request.tenant_context.tenant)
+        role = serializer.save(tenant=self.request.tenant_context.tenant)
+        record_audit_event(
+            tenant=self.request.tenant_context.tenant,
+            actor=self.request.tenant_context.membership,
+            action='role.create',
+            target_type='role',
+            target_id=role.id,
+            outcome=AuditEvent.Outcome.ALLOWED,
+            metadata={'name': role.name, 'permissions_count': len(role.permissions)},
+            request=self.request,
+        )
+
+    def perform_update(self, serializer):
+        role = serializer.save()
+        record_audit_event(
+            tenant=self.request.tenant_context.tenant,
+            actor=self.request.tenant_context.membership,
+            action='role.update',
+            target_type='role',
+            target_id=role.id,
+            outcome=AuditEvent.Outcome.ALLOWED,
+            metadata={'active': role.active, 'permissions_count': len(role.permissions)},
+            request=self.request,
+        )
 
 
 @extend_schema_view(
@@ -500,7 +558,30 @@ class MembershipViewSet(viewsets.ModelViewSet):
         )
 
     def perform_create(self, serializer):
-        serializer.save(tenant=self.request.tenant_context.tenant)
+        membership = serializer.save(tenant=self.request.tenant_context.tenant)
+        record_audit_event(
+            tenant=self.request.tenant_context.tenant,
+            actor=self.request.tenant_context.membership,
+            action='membership.create',
+            target_type='membership',
+            target_id=membership.id,
+            outcome=AuditEvent.Outcome.ALLOWED,
+            metadata={'status': membership.status},
+            request=self.request,
+        )
+
+    def perform_update(self, serializer):
+        membership = serializer.save()
+        record_audit_event(
+            tenant=self.request.tenant_context.tenant,
+            actor=self.request.tenant_context.membership,
+            action='membership.update',
+            target_type='membership',
+            target_id=membership.id,
+            outcome=AuditEvent.Outcome.ALLOWED,
+            metadata={'status': membership.status},
+            request=self.request,
+        )
 
 
 @extend_schema_view(
@@ -529,9 +610,23 @@ class MembershipGrantViewSet(viewsets.ModelViewSet):
         ).filter(tenant=self.request.tenant_context.tenant)
 
     def perform_create(self, serializer):
-        serializer.save(
+        grant = serializer.save(
             tenant=self.request.tenant_context.tenant,
             granted_by=self.request.tenant_context.membership,
+        )
+        record_audit_event(
+            tenant=self.request.tenant_context.tenant,
+            actor=self.request.tenant_context.membership,
+            action='grant.create',
+            target_type='membership_grant',
+            target_id=grant.id,
+            outcome=AuditEvent.Outcome.ALLOWED,
+            metadata={
+                'membership_id': str(grant.membership_id),
+                'role_id': str(grant.role_id),
+                'branch_id': str(grant.branch_id) if grant.branch_id else None,
+            },
+            request=self.request,
         )
 
     @extend_schema(
@@ -547,4 +642,14 @@ class MembershipGrantViewSet(viewsets.ModelViewSet):
     def revoke(self, request, pk=None):
         grant = self.get_object()
         grant.revoke()
+        record_audit_event(
+            tenant=request.tenant_context.tenant,
+            actor=request.tenant_context.membership,
+            action='grant.revoke',
+            target_type='membership_grant',
+            target_id=grant.id,
+            outcome=AuditEvent.Outcome.ALLOWED,
+            metadata={'membership_id': str(grant.membership_id)},
+            request=request,
+        )
         return Response(self.get_serializer(grant).data, status=status.HTTP_200_OK)

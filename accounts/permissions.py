@@ -1,6 +1,9 @@
 from django.conf import settings
 from rest_framework.permissions import BasePermission
 
+from audit.models import AuditEvent
+from audit.services import record_audit_event
+
 from .services import SESSION_MFA_VERIFIED_KEY, resolve_request_context
 
 
@@ -55,4 +58,19 @@ class HasTenantPermission(IsFullyAuthenticated):
         if not required:
             return True
 
-        return context.has_permissions(required)
+        allowed = context.has_permissions(required)
+        if not allowed:
+            record_audit_event(
+                tenant=context.tenant,
+                actor=context.membership,
+                action='access.denied',
+                target_type=view.__class__.__name__,
+                outcome=AuditEvent.Outcome.DENIED,
+                metadata={
+                    'path': request.path,
+                    'method': request.method,
+                    'required_permissions': list(required),
+                },
+                request=request,
+            )
+        return allowed

@@ -40,6 +40,8 @@ urlpatterns = [
     path('api/redoc/', redoc_ui_view, name='redoc'),
     path('api/v1/', include('accounts.urls')),
     path('api/v1/', include('tenants.urls')),
+    path('api/v1/', include('audit.urls')),
+    path('api/v1/', include('documents.urls')),
 ]
 
 if settings.DEBUG:

@@ -3,6 +3,7 @@ from rest_framework.permissions import BasePermission
 
 from audit.models import AuditEvent
 from audit.services import record_audit_event
+from tenants.rls import set_rls_tenant
 
 from .services import SESSION_MFA_VERIFIED_KEY, resolve_request_context
 
@@ -54,6 +55,7 @@ class HasTenantPermission(IsFullyAuthenticated):
             return False
 
         request.tenant_context = context
+        set_rls_tenant(context.tenant.id, local=False)
         required = self._get_required_permissions(request, view)
         if not required:
             return True

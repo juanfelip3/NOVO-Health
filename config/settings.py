@@ -33,12 +33,14 @@ INSTALLED_APPS = [
     'accounts',
     'audit',
     'documents',
+    'events',
 ]
 
 AUTH_USER_MODEL = 'accounts.User'
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'tenants.middleware.TenantRlsCleanupMiddleware',
     'audit.middleware.CorrelationIdMiddleware',
     'csp.middleware.CSPMiddleware',
     'corsheaders.middleware.CorsMiddleware',
@@ -240,6 +242,7 @@ SPECTACULAR_SETTINGS = {
         {'name': 'Grants', 'description': 'Asignación y revocación de roles por sede o institución'},
         {'name': 'Audit', 'description': 'Bitácora de auditoría institucional append-only'},
         {'name': 'Documents', 'description': 'Almacenamiento privado versionado con hash SHA-256'},
+        {'name': 'Events', 'description': 'Eventos durables Transactional Outbox / Inbox'},
     ],
 }
 

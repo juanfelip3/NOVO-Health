@@ -1,0 +1,5 @@
+line-length = 100
+exclude = ["**/migrations/**"]
+
+[lint]
+ignore = ["RUF012"]

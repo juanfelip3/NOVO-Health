@@ -36,6 +36,7 @@ INSTALLED_APPS = [
     'events',
     'terminology',
     'practitioners',
+    'patients',
 ]
 
 AUTH_USER_MODEL = 'accounts.User'
@@ -247,6 +248,7 @@ SPECTACULAR_SETTINGS = {
         {'name': 'Events', 'description': 'Eventos durables Transactional Outbox / Inbox'},
         {'name': 'Catalogs', 'description': 'Catálogos versionados globales (CIE, CUPS, medicamentos, territorios)'},
         {'name': 'Practitioners', 'description': 'Profesionales de salud, servicios por sede y asignaciones'},
+        {'name': 'Patients', 'description': 'Identidad institucional de pacientes, deduplicación, afiliaciones y autorizaciones'},
     ],
 }
 

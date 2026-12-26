@@ -17,6 +17,12 @@ RLS_TENANT_TABLES: tuple[str, ...] = (
     'practitioner',
     'service',
     'practitioner_service',
+    'payer',
+    'patient',
+    'patient_identifier',
+    'patient_identity_case',
+    'affiliation',
+    'patient_authorization',
 )
 
 

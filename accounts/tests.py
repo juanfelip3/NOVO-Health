@@ -446,6 +446,7 @@ class TestSeedDevUsersCommand:
             Payer,
         )
         from practitioners.models import Practitioner, PractitionerService, Service
+        from scheduling.models import Admission, Appointment, ScheduleBlock
         from terminology.models import CatalogItem, CatalogRelease
 
         settings.DEBUG = True
@@ -476,5 +477,8 @@ class TestSeedDevUsersCommand:
             PatientIdentityCase,
             Affiliation,
             PatientAuthorization,
+            ScheduleBlock,
+            Appointment,
+            Admission,
         ):
             assert model_cls.objects.count() >= 1, f'Tabla vacía: {model_cls._meta.db_table}'

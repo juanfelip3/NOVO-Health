@@ -1,4 +1,5 @@
 import os
+from datetime import UTC, datetime
 
 from django.conf import settings
 from django.core.management import call_command
@@ -21,6 +22,7 @@ from patients.models import (
     Payer,
 )
 from practitioners.models import Practitioner, PractitionerService, Service
+from scheduling.models import Admission, Appointment, ScheduleBlock
 from tenants.models import Branch, Tenant
 from terminology.models import CatalogItem, CatalogRelease
 
@@ -179,7 +181,48 @@ class Command(BaseCommand):
                 payload={'demo': True, 'classification': consent_doc.classification},
             )
 
-        # 5. Eventos de auditoría inicial (audit_event)
+        # 5. Agenda y admisión sintéticas (schedule_block, appointment, admission)
+        dr_carlos = Practitioner.objects.get(tenant=tenant, id_type='CC', id_number='1000000101')
+        sede_norte = Branch.objects.get(tenant=tenant, name='Sede Norte')
+        srv_mg_norte = Service.objects.get(tenant=tenant, branch=sede_norte, service_code='MG-01')
+        eps_demo = Payer.objects.get(tenant=tenant, payer_code='EPS-DEMO-01')
+
+        if not ScheduleBlock.objects.filter(tenant=tenant, practitioner=dr_carlos).exists():
+            ScheduleBlock.objects.create(
+                tenant=tenant,
+                practitioner=dr_carlos,
+                service=srv_mg_norte,
+                starts_at=datetime(2026, 12, 28, 13, 0, tzinfo=UTC),
+                ends_at=datetime(2026, 12, 28, 17, 0, tzinfo=UTC),
+                kind=ScheduleBlock.Kind.AVAILABLE,
+                reason='Jornada consulta externa mañana (UTC-5)',
+            )
+
+        demo_appt = Appointment.objects.filter(tenant=tenant, patient=demo_patient).first()
+        if demo_appt is None:
+            demo_appt = Appointment.objects.create(
+                tenant=tenant,
+                patient=demo_patient,
+                practitioner=dr_carlos,
+                service=srv_mg_norte,
+                starts_at=datetime(2026, 12, 28, 14, 0, tzinfo=UTC),
+                ends_at=datetime(2026, 12, 28, 14, 30, tzinfo=UTC),
+                status=Appointment.Status.SCHEDULED,
+                reason='Control medicina general (sintético)',
+            )
+
+        if not Admission.objects.filter(tenant=tenant, patient=demo_patient).exists():
+            Admission.objects.create(
+                tenant=tenant,
+                patient=demo_patient,
+                appointment=demo_appt,
+                branch=sede_norte,
+                payer=eps_demo,
+                coverage_status=Admission.CoverageStatus.VERIFIED,
+                status=Admission.Status.OPEN,
+            )
+
+        # 6. Eventos de auditoría inicial (audit_event)
         if not AuditEvent.objects.filter(tenant=tenant, action='seed.dev.bootstrap').exists():
             record_audit_event(
                 tenant=tenant,
@@ -232,6 +275,9 @@ class Command(BaseCommand):
             ('patient_identity_case', PatientIdentityCase),
             ('affiliation', Affiliation),
             ('patient_authorization', PatientAuthorization),
+            ('schedule_block', ScheduleBlock),
+            ('appointment', Appointment),
+            ('admission', Admission),
         ]
 
         self.stdout.write('')

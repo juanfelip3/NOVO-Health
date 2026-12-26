@@ -37,6 +37,7 @@ INSTALLED_APPS = [
     'terminology',
     'practitioners',
     'patients',
+    'scheduling',
 ]
 
 AUTH_USER_MODEL = 'accounts.User'
@@ -249,6 +250,7 @@ SPECTACULAR_SETTINGS = {
         {'name': 'Catalogs', 'description': 'Catálogos versionados globales (CIE, CUPS, medicamentos, territorios)'},
         {'name': 'Practitioners', 'description': 'Profesionales de salud, servicios por sede y asignaciones'},
         {'name': 'Patients', 'description': 'Identidad institucional de pacientes, deduplicación, afiliaciones y autorizaciones'},
+        {'name': 'Scheduling', 'description': 'Bloques de agenda, citas concurrentes y admisiones'},
     ],
 }
 

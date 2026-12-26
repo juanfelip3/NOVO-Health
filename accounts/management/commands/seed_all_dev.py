@@ -25,6 +25,16 @@ from documents.models import Document
 from documents.storage import store_private_document
 from events.models import InboxEvent, OutboxEvent
 from events.services import enqueue_outbox_event, mark_outbox_published
+from orders.models import (
+    Authorization,
+    Dispensation,
+    ExternalIdentifier,
+    MedicalOrder,
+    OrderItem,
+    ServiceDelivery,
+    SourceSystem,
+)
+from orders.services import issue_medical_order, record_dispensation, record_service_delivery
 from patients.models import (
     Affiliation,
     Patient,
@@ -321,7 +331,105 @@ class Command(BaseCommand):
                 content={'aclaracion': 'Se refuerza hidratación y signos de alarma generales.'},
             )
 
-        # 7. Eventos de auditoría inicial (audit_event)
+        # 7. Órdenes médicas, prestaciones efectivas y dispensación (7 tablas de orders)
+        internal_source, _ = SourceSystem.objects.get_or_create(
+            tenant=tenant,
+            external_namespace='novo.ips.caribe.internal',
+            defaults={
+                'name': 'NOVO Health Interno (IPS Caribe)',
+                'source_type': SourceSystem.SourceType.INTERNAL,
+            },
+        )
+        pharmacy_source, _ = SourceSystem.objects.get_or_create(
+            tenant=tenant,
+            external_namespace='farmacia.demo.caribe',
+            defaults={
+                'name': 'Gestor Farmacéutico Demo',
+                'source_type': SourceSystem.SourceType.PHARMACY,
+            },
+        )
+        demo_encounter = Encounter.objects.filter(tenant=tenant, patient=demo_patient).first()
+        if demo_encounter is not None and not MedicalOrder.objects.filter(tenant=tenant).exists():
+            cups_item = CatalogItem.objects.filter(
+                release__catalog_key='CUPS', release__status=CatalogRelease.Status.APPROVED
+            ).first()
+            med_item = CatalogItem.objects.filter(
+                release__catalog_key='MEDICAMENTOS', release__status=CatalogRelease.Status.APPROVED
+            ).first()
+            gestor_membership = Membership.objects.get(
+                tenant=tenant, user__email='gestor@novohealth.local'
+            )
+
+            order = MedicalOrder.objects.create(
+                tenant=tenant,
+                encounter=demo_encounter,
+                author=dr_carlos,
+            )
+            srv_order_item = OrderItem.objects.create(
+                tenant=tenant,
+                order=order,
+                code=cups_item,
+                kind=OrderItem.Kind.SERVICE,
+                quantity=1,
+                unit_code='SESION',
+            )
+            med_order_item = OrderItem.objects.create(
+                tenant=tenant,
+                order=order,
+                code=med_item,
+                kind=OrderItem.Kind.MEDICATION,
+                quantity=30,
+                unit_code='TABLETA',
+                dosage_instructions='1 tableta cada 24 horas vía oral (sintético).',
+            )
+            issue_medical_order(order=order, actor_membership=medico_membership)
+
+            Authorization.objects.create(
+                tenant=tenant,
+                order_item=srv_order_item,
+                payer=eps_demo,
+                reference='AUT-DEMO-2026-0001',
+                quantity=1,
+                unit_code='SESION',
+                status=Authorization.Status.APPROVED,
+            )
+            ExternalIdentifier.objects.get_or_create(
+                tenant=tenant,
+                source=pharmacy_source,
+                entity_type='patient',
+                external_id='FAR-PAT-DEMO001',
+                defaults={'internal_id': demo_patient.id},
+            )
+            record_service_delivery(
+                tenant=tenant,
+                actor_membership=medico_membership,
+                data={
+                    'encounter': demo_encounter,
+                    'patient': demo_patient,
+                    'order_item': srv_order_item,
+                    'code': cups_item,
+                    'quantity': 1,
+                    'unit_code': 'SESION',
+                    'source': internal_source,
+                    'external_event_key': 'DEMO-SRV-DELIV-001',
+                },
+            )
+            record_dispensation(
+                tenant=tenant,
+                actor_membership=gestor_membership,
+                data={
+                    'order_item': med_order_item,
+                    'patient': demo_patient,
+                    'medication_code': med_item,
+                    'source': pharmacy_source,
+                    'quantity': 30,
+                    'unit_code': 'TABLETA',
+                    'lot_ref': 'LOTE-SYN-2026A',
+                    'external_event_key': 'DEMO-DISP-001',
+                },
+            )
+
+        # 8. Eventos de auditoría inicial (audit_event)
         if not AuditEvent.objects.filter(tenant=tenant, action='seed.dev.bootstrap').exists():
             record_audit_event(
                 tenant=tenant,
@@ -386,6 +494,13 @@ class Command(BaseCommand):
             ('clinical_history', ClinicalHistory),
             ('observation', Observation),
             ('diagnosis', Diagnosis),
+            ('medical_order', MedicalOrder),
+            ('order_item', OrderItem),
+            ('authorization', Authorization),
+            ('source_system', SourceSystem),
+            ('external_identifier', ExternalIdentifier),
+            ('service_delivery', ServiceDelivery),
+            ('dispensation', Dispensation),
         ]
 
         self.stdout.write('')

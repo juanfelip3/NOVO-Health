@@ -448,6 +448,15 @@ class TestSeedDevUsersCommand:
         )
         from documents.models import Document
         from events.models import InboxEvent, OutboxEvent
+        from orders.models import (
+            Authorization,
+            Dispensation,
+            ExternalIdentifier,
+            MedicalOrder,
+            OrderItem,
+            ServiceDelivery,
+            SourceSystem,
+        )
         from patients.models import (
             Affiliation,
             Patient,
@@ -500,5 +509,12 @@ class TestSeedDevUsersCommand:
             ClinicalHistory,
             Observation,
             Diagnosis,
+            MedicalOrder,
+            OrderItem,
+            Authorization,
+            SourceSystem,
+            ExternalIdentifier,
+            ServiceDelivery,
+            Dispensation,
         ):
             assert model_cls.objects.count() >= 1, f'Tabla vacía: {model_cls._meta.db_table}'

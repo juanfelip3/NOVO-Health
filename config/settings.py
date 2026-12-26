@@ -39,6 +39,7 @@ INSTALLED_APPS = [
     'patients',
     'scheduling',
     'clinical',
+    'orders',
 ]
 
 AUTH_USER_MODEL = 'accounts.User'
@@ -233,6 +234,9 @@ SPECTACULAR_SETTINGS = {
     'SWAGGER_UI_FAVICON_HREF': 'SIDECAR',
     'REDOC_DIST': 'SIDECAR',
     'COMPONENT_SPLIT_REQUEST': True,
+    'ENUM_NAME_OVERRIDES': {
+        'FulfillmentStatusEnum': 'orders.models.ServiceDelivery.Status',
+    },
     'SWAGGER_UI_SETTINGS': {
         'deepLinking': True,
         'persistAuthorization': True,
@@ -253,6 +257,7 @@ SPECTACULAR_SETTINGS = {
         {'name': 'Patients', 'description': 'Identidad institucional de pacientes, deduplicación, afiliaciones y autorizaciones'},
         {'name': 'Scheduling', 'description': 'Bloques de agenda, citas concurrentes y admisiones'},
         {'name': 'Clinical', 'description': 'Expedientes, atenciones, notas, diagnósticos, snapshots inmutables y adendas'},
+        {'name': 'Orders', 'description': 'Órdenes médicas, autorizaciones, prestaciones efectivas, dispensaciones y reversos'},
     ],
 }
 

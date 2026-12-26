@@ -35,6 +35,13 @@ RLS_TENANT_TABLES: tuple[str, ...] = (
     'clinical_history',
     'observation',
     'diagnosis',
+    'medical_order',
+    'order_item',
+    'authorization',
+    'source_system',
+    'external_identifier',
+    'service_delivery',
+    'dispensation',
 )
 
 
@@ -75,9 +82,9 @@ def rls_tenant_context(tenant_id: UUID | str):
 def build_enable_rls_sql(table_name: str) -> str:
     policy_name = f'rls_{table_name}_tenant_isolation'
     return (
-        f'ALTER TABLE {table_name} ENABLE ROW LEVEL SECURITY;\n'
-        f'DROP POLICY IF EXISTS {policy_name} ON {table_name};\n'
-        f'CREATE POLICY {policy_name} ON {table_name}\n'
+        f'ALTER TABLE "{table_name}" ENABLE ROW LEVEL SECURITY;\n'
+        f'DROP POLICY IF EXISTS {policy_name} ON "{table_name}";\n'
+        f'CREATE POLICY {policy_name} ON "{table_name}"\n'
         f'  USING (\n'
         f"    NULLIF(current_setting('{RLS_TENANT_SETTING}', true), '') IS NOT NULL\n"
         f"    AND tenant_id = NULLIF(current_setting('{RLS_TENANT_SETTING}', true), '')::uuid\n"
@@ -92,6 +99,6 @@ def build_enable_rls_sql(table_name: str) -> str:
 def build_disable_rls_sql(table_name: str) -> str:
     policy_name = f'rls_{table_name}_tenant_isolation'
     return (
-        f'DROP POLICY IF EXISTS {policy_name} ON {table_name};\n'
-        f'ALTER TABLE {table_name} DISABLE ROW LEVEL SECURITY;'
+        f'DROP POLICY IF EXISTS {policy_name} ON "{table_name}";\n'
+        f'ALTER TABLE "{table_name}" DISABLE ROW LEVEL SECURITY;'
     )

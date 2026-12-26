@@ -49,6 +49,7 @@ urlpatterns = [
     path('api/v1/', include('scheduling.urls')),
     path('api/v1/', include('clinical.urls')),
     path('api/v1/', include('orders.urls')),
+    path('api/v1/', include('billing.urls')),
 ]
 
 if settings.DEBUG:

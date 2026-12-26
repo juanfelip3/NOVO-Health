@@ -435,6 +435,22 @@ class TestSeedDevUsersCommand:
 
     def test_seed_all_dev_populates_all_business_tables_idempotently(self, settings, tmp_path):
         from audit.models import AuditEvent
+        from billing.models import (
+            BillingAdjustment,
+            BillingAdjustmentItem,
+            Claim,
+            ClaimResponse,
+            Contract,
+            Filing,
+            Invoice,
+            InvoiceItem,
+            InvoiceItemAllocation,
+            InvoiceParty,
+            Payment,
+            PaymentAllocation,
+            Receivable,
+            Tariff,
+        )
         from clinical.models import (
             ClinicalAmendment,
             ClinicalHistory,
@@ -516,5 +532,19 @@ class TestSeedDevUsersCommand:
             ExternalIdentifier,
             ServiceDelivery,
             Dispensation,
+            Contract,
+            Tariff,
+            Invoice,
+            InvoiceParty,
+            InvoiceItem,
+            InvoiceItemAllocation,
+            BillingAdjustment,
+            BillingAdjustmentItem,
+            Filing,
+            Claim,
+            ClaimResponse,
+            Receivable,
+            Payment,
+            PaymentAllocation,
         ):
             assert model_cls.objects.count() >= 1, f'Tabla vacía: {model_cls._meta.db_table}'

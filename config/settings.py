@@ -40,6 +40,7 @@ INSTALLED_APPS = [
     'scheduling',
     'clinical',
     'orders',
+    'billing',
 ]
 
 AUTH_USER_MODEL = 'accounts.User'
@@ -236,6 +237,14 @@ SPECTACULAR_SETTINGS = {
     'COMPONENT_SPLIT_REQUEST': True,
     'ENUM_NAME_OVERRIDES': {
         'FulfillmentStatusEnum': 'orders.models.ServiceDelivery.Status',
+        'PaymentStatusEnum': 'billing.models.Payment.Status',
+        'BillingAdjustmentStatusEnum': 'billing.models.BillingAdjustment.Status',
+        'InvoiceStatusEnum': 'billing.models.Invoice.Status',
+        'FilingStatusEnum': 'billing.models.Filing.Status',
+        'ClaimStatusEnum': 'billing.models.Claim.Status',
+        'ClaimResponseStatusEnum': 'billing.models.ClaimResponse.Status',
+        'ContractStatusEnum': 'billing.models.Contract.Status',
+        'ReceivableStatusEnum': 'billing.models.Receivable.Status',
     },
     'SWAGGER_UI_SETTINGS': {
         'deepLinking': True,
@@ -258,6 +267,7 @@ SPECTACULAR_SETTINGS = {
         {'name': 'Scheduling', 'description': 'Bloques de agenda, citas concurrentes y admisiones'},
         {'name': 'Clinical', 'description': 'Expedientes, atenciones, notas, diagnósticos, snapshots inmutables y adendas'},
         {'name': 'Orders', 'description': 'Órdenes médicas, autorizaciones, prestaciones efectivas, dispensaciones y reversos'},
+        {'name': 'Billing', 'description': 'Contratos, tarifas, prefacturas/FEV, asignaciones, ajustes, radicación, glosas y cartera'},
     ],
 }
 

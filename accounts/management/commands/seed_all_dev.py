@@ -1,5 +1,6 @@
 import os
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
+from decimal import Decimal
 
 from django.conf import settings
 from django.core.management import call_command
@@ -9,6 +10,29 @@ from django.db import transaction
 from accounts.models import Membership, MembershipGrant, Role, User
 from audit.models import AuditEvent
 from audit.services import record_audit_event
+from billing.models import (
+    BillingAdjustment,
+    BillingAdjustmentItem,
+    Claim,
+    ClaimResponse,
+    Contract,
+    Filing,
+    Invoice,
+    InvoiceItem,
+    InvoiceItemAllocation,
+    InvoiceParty,
+    Payment,
+    PaymentAllocation,
+    Receivable,
+    Tariff,
+)
+from billing.services import (
+    allocate_payment_to_receivable,
+    allocate_source_to_invoice_item,
+    issue_invoice,
+    recalculate_invoice_total,
+    validate_billing_adjustment,
+)
 from clinical.models import (
     ClinicalAmendment,
     ClinicalHistory,
@@ -429,7 +453,124 @@ class Command(BaseCommand):
                 },
             )
 
-        # 8. Eventos de auditoría inicial (audit_event)
+        # 8. Facturación (FEV) y Cartera/Glosas (14 tablas de billing)
+        facturador_membership = Membership.objects.get(
+            tenant=tenant, user__email='facturador@novohealth.local'
+        )
+        demo_contract, _ = Contract.objects.get_or_create(
+            tenant=tenant,
+            reference='CTR-EPS-DEMO-2026',
+            defaults={
+                'payer': eps_demo,
+                'modality': Contract.Modality.EVENT,
+                'valid_from': date(2026, 1, 1),
+                'status': Contract.Status.ACTIVE,
+            },
+        )
+        cups_item = CatalogItem.objects.filter(
+            release__catalog_key='CUPS', release__status=CatalogRelease.Status.APPROVED
+        ).first()
+        demo_tariff, _ = Tariff.objects.get_or_create(
+            tenant=tenant,
+            contract=demo_contract,
+            code=cups_item,
+            unit_code='SESION',
+            version=1,
+            defaults={
+                'unit_price': Decimal('85000.0000'),
+                'valid_from': date(2026, 1, 1),
+            },
+        )
+        if not Invoice.objects.filter(tenant=tenant).exists():
+            demo_delivery = ServiceDelivery.objects.filter(
+                tenant=tenant, status=ServiceDelivery.Status.CONFIRMED
+            ).first()
+            inv = Invoice.objects.create(
+                tenant=tenant,
+                payer=eps_demo,
+                contract=demo_contract,
+                currency='COP',
+            )
+            inv_item = InvoiceItem.objects.create(
+                tenant=tenant,
+                invoice=inv,
+                tariff=demo_tariff,
+                code=cups_item,
+                quantity=Decimal(1),
+                unit_code='SESION',
+                unit_price=demo_tariff.unit_price,
+                patient=demo_patient,
+            )
+            recalculate_invoice_total(inv)
+            if demo_delivery is not None:
+                allocate_source_to_invoice_item(
+                    tenant=tenant,
+                    invoice_item=inv_item,
+                    service_delivery=demo_delivery,
+                    allocated_quantity=Decimal(1),
+                    unit_code='SESION',
+                    allocated_amount=inv_item.net_amount,
+                )
+            issued_inv, receivable = issue_invoice(
+                invoice=inv,
+                actor_membership=facturador_membership,
+            )
+            adj = BillingAdjustment.objects.create(
+                tenant=tenant,
+                invoice=issued_inv,
+                adjustment_type=BillingAdjustment.AdjustmentType.CREDIT,
+                reason_code='DESC-DEMO',
+                amount=Decimal('5000.00'),
+            )
+            BillingAdjustmentItem.objects.create(
+                tenant=tenant,
+                adjustment=adj,
+                invoice_item=inv_item,
+                quantity=Decimal(1),
+                unit_code='SESION',
+                amount=Decimal('5000.00'),
+                reason_code='DESC-DEMO',
+            )
+            validate_billing_adjustment(adjustment=adj, actor_membership=facturador_membership)
+
+            filing = Filing.objects.create(
+                tenant=tenant,
+                invoice=issued_inv,
+                reference='RAD-DEMO-2026-001',
+                filed_at=datetime(2026, 12, 28, 16, 0, tzinfo=UTC),
+                status=Filing.Status.FILED,
+            )
+            claim = Claim.objects.create(
+                tenant=tenant,
+                filing=filing,
+                invoice_item=inv_item,
+                cause_code='GL-SOPORTE-01',
+                disputed_amount=Decimal('10000.00'),
+                status=Claim.Status.ANSWERED,
+            )
+            ClaimResponse.objects.create(
+                tenant=tenant,
+                claim=claim,
+                response_text='Se adjunta soporte sintético de atención confirmada.',
+                status=ClaimResponse.Status.SENT,
+                responded_at=datetime(2026, 12, 28, 18, 0, tzinfo=UTC),
+            )
+            payment = Payment.objects.create(
+                tenant=tenant,
+                payer=eps_demo,
+                reference='PAG-EPS-DEMO-001',
+                amount=Decimal('40000.00'),
+                status=Payment.Status.CONFIRMED,
+            )
+            allocate_payment_to_receivable(
+                tenant=tenant,
+                actor_membership=facturador_membership,
+                payment=payment,
+                receivable=receivable,
+                amount=Decimal('40000.00'),
+            )
+
+        # 9. Eventos de auditoría inicial (audit_event)
         if not AuditEvent.objects.filter(tenant=tenant, action='seed.dev.bootstrap').exists():
             record_audit_event(
                 tenant=tenant,
@@ -501,6 +642,20 @@ class Command(BaseCommand):
             ('external_identifier', ExternalIdentifier),
             ('service_delivery', ServiceDelivery),
             ('dispensation', Dispensation),
+            ('contract', Contract),
+            ('tariff', Tariff),
+            ('invoice', Invoice),
+            ('invoice_party', InvoiceParty),
+            ('invoice_item', InvoiceItem),
+            ('invoice_item_allocation', InvoiceItemAllocation),
+            ('billing_adjustment', BillingAdjustment),
+            ('billing_adjustment_item', BillingAdjustmentItem),
+            ('filing', Filing),
+            ('claim', Claim),
+            ('claim_response', ClaimResponse),
+            ('receivable', Receivable),
+            ('payment', Payment),
+            ('payment_allocation', PaymentAllocation),
         ]
 
         self.stdout.write('')

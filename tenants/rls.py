@@ -42,6 +42,20 @@ RLS_TENANT_TABLES: tuple[str, ...] = (
     'external_identifier',
     'service_delivery',
     'dispensation',
+    'contract',
+    'tariff',
+    'invoice',
+    'invoice_party',
+    'invoice_item',
+    'invoice_item_allocation',
+    'billing_adjustment',
+    'billing_adjustment_item',
+    'filing',
+    'claim',
+    'claim_response',
+    'receivable',
+    'payment',
+    'payment_allocation',
 )
 
 

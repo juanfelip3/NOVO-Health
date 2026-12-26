@@ -497,6 +497,18 @@ class TestSeedDevUsersCommand:
         )
         from scheduling.models import Admission, Appointment, ScheduleBlock
         from terminology.models import CatalogItem, CatalogRelease
+        from trace.models import (
+            AlertAction,
+            CareAlert,
+            CareJourney,
+            CareRequirement,
+            CareRequirementEvidence,
+            MetricSnapshot,
+            Reconciliation,
+            ReconciliationEvidence,
+            SourceCoverage,
+            TraceEvent,
+        )
 
         settings.DEBUG = True
         settings.PRIVATE_STORAGE_ROOT = str(tmp_path / 'seed_storage')
@@ -570,5 +582,15 @@ class TestSeedDevUsersCommand:
             RdaSubmission,
             ValidationRun,
             ValidationResult,
+            SourceCoverage,
+            CareJourney,
+            CareRequirement,
+            CareRequirementEvidence,
+            TraceEvent,
+            Reconciliation,
+            ReconciliationEvidence,
+            CareAlert,
+            AlertAction,
+            MetricSnapshot,
         ):
             assert model_cls.objects.count() >= 1, f'Tabla vacía: {model_cls._meta.db_table}'

@@ -42,6 +42,7 @@ INSTALLED_APPS = [
     'orders',
     'billing',
     'regulatory',
+    'trace',
 ]
 
 AUTH_USER_MODEL = 'accounts.User'
@@ -255,6 +256,13 @@ SPECTACULAR_SETTINGS = {
         'ValidationRunStatusEnum': 'regulatory.models.ValidationRun.Status',
         'ValidationRuleOriginEnum': 'regulatory.models.ValidationRule.Origin',
         'ValidationRunOriginEnum': 'regulatory.models.ValidationRun.Origin',
+        'SourceCoverageStatusEnum': 'trace.models.SourceCoverage.CoverageStatus',
+        'CareJourneyStatusEnum': 'trace.models.CareJourney.Status',
+        'CareRequirementCoverageStatusEnum': 'trace.models.CareRequirement.CoverageStatus',
+        'CareRequirementStatusEnum': 'trace.models.CareRequirement.Status',
+        'CareRequirementEvidenceStatusEnum': 'trace.models.CareRequirementEvidence.Status',
+        'ReconciliationStatusEnum': 'trace.models.Reconciliation.Status',
+        'CareAlertStatusEnum': 'trace.models.CareAlert.Status',
     },
     'SWAGGER_UI_SETTINGS': {
         'deepLinking': True,
@@ -279,6 +287,7 @@ SPECTACULAR_SETTINGS = {
         {'name': 'Orders', 'description': 'Órdenes médicas, autorizaciones, prestaciones efectivas, dispensaciones y reversos'},
         {'name': 'Billing', 'description': 'Contratos, tarifas, prefacturas/FEV, asignaciones, ajustes, radicación, glosas y cartera'},
         {'name': 'Regulatory', 'description': 'Versiones normativas, RIPS JSON, FHIR/RDA, prevalidaciones e integraciones externas'},
+        {'name': 'Trace', 'description': 'NOVO Trace (continuidad asistencial), NOVO Integrity (conciliación), alertas y métricas'},
     ],
 }
 

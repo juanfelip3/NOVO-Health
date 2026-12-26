@@ -65,6 +65,16 @@ RLS_TENANT_TABLES: tuple[str, ...] = (
     'rda_submission',
     'validation_run',
     'validation_result',
+    'source_coverage',
+    'care_journey',
+    'care_requirement',
+    'care_requirement_evidence',
+    'trace_event',
+    'reconciliation',
+    'reconciliation_evidence',
+    'care_alert',
+    'alert_action',
+    'metric_snapshot',
 )
 
 

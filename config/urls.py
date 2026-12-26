@@ -51,6 +51,7 @@ urlpatterns = [
     path('api/v1/', include('orders.urls')),
     path('api/v1/', include('billing.urls')),
     path('api/v1/', include('regulatory.urls')),
+    path('api/v1/', include('trace.urls')),
 ]
 
 if settings.DEBUG:

@@ -91,6 +91,19 @@ from regulatory.services import (
 from scheduling.models import Admission, Appointment, ScheduleBlock
 from tenants.models import Branch, Tenant
 from terminology.models import CatalogItem, CatalogRelease
+from trace.models import (
+    AlertAction,
+    CareAlert,
+    CareJourney,
+    CareRequirement,
+    CareRequirementEvidence,
+    MetricSnapshot,
+    Reconciliation,
+    ReconciliationEvidence,
+    SourceCoverage,
+    TraceEvent,
+)
+from trace.services import act_on_care_alert, attach_requirement_evidence, evaluate_reconciliation
 
 SAMPLE_PDF_BYTES = (
     b'%PDF-1.4\n'
@@ -748,7 +761,132 @@ class Command(BaseCommand):
                 status=RdaSubmission.Status.PENDING,
             )
 
-        # 10. Eventos de auditoría inicial (audit_event)
+        # 10. NOVO Trace, NOVO Integrity y Analítica (10 tablas finales de trace -> 75/75 del DER)
+        trace_rel = RegulatoryRelease.objects.filter(
+            standard=RegulatoryRelease.Standard.TRACE, version='2026.1-trace-dev'
+        ).first()
+        if trace_rel is None:
+            trace_rel = RegulatoryRelease.objects.create(
+                standard=RegulatoryRelease.Standard.TRACE,
+                version='2026.1-trace-dev',
+                norm_ref='Reglas internas NOVO Trace / Integrity v0.2',
+                effective_from=date(2026, 1, 1),
+                manifest={'rules': ['TRC_OBS_VS_BILLED']},
+                status=RegulatoryRelease.Status.DRAFT,
+            )
+            ValidationRule.objects.create(
+                release=trace_rel,
+                rule_code='TRC_OBS_VS_BILLED',
+                origin=ValidationRule.Origin.INTERNAL,
+                severity=ValidationRule.Severity.WARNING,
+                description='Compara prestaciones confirmadas verificables vs cantidad facturada en modalidad por evento.',
+            )
+            trace_rel.status = RegulatoryRelease.Status.APPROVED
+            trace_rel.save()
+
+        trace_rule = ValidationRule.objects.get(release=trace_rel, rule_code='TRC_OBS_VS_BILLED')
+        gestor_membership = Membership.objects.get(
+            tenant=tenant, user__email='gestor@novohealth.local'
+        )
+        demo_cov = SourceCoverage.objects.filter(tenant=tenant, source=internal_source).first()
+        if demo_cov is None:
+            demo_cov = SourceCoverage.objects.create(
+                tenant=tenant,
+                source=internal_source,
+                data_kind=SourceCoverage.DataKind.DELIVERY,
+                period_start=datetime(2026, 1, 1, 0, 0, tzinfo=UTC),
+                period_end=datetime(2027, 1, 1, 0, 0, tzinfo=UTC),
+                scope={'branch': 'Sede Norte', 'modality': 'ambulatoria'},
+                coverage_status=SourceCoverage.CoverageStatus.COMPLETE,
+            )
+
+        if not CareJourney.objects.filter(tenant=tenant).exists():
+            journey = CareJourney.objects.create(
+                tenant=tenant,
+                patient=demo_patient,
+                encounter=demo_encounter,
+                title='Seguimiento ambulatorio medicina general (sintético)',
+                status=CareJourney.Status.OPEN,
+            )
+            srv_ord_item = OrderItem.objects.filter(
+                tenant=tenant, kind=OrderItem.Kind.SERVICE
+            ).first()
+            demo_deliv = ServiceDelivery.objects.filter(
+                tenant=tenant, status=ServiceDelivery.Status.CONFIRMED
+            ).first()
+            demo_inv_item = InvoiceItem.objects.filter(tenant=tenant).first()
+            if srv_ord_item is not None:
+                req = CareRequirement.objects.create(
+                    tenant=tenant,
+                    journey=journey,
+                    order_item=srv_ord_item,
+                    expected_quantity=srv_ord_item.quantity,
+                    unit_code=srv_ord_item.unit_code,
+                    coverage_status=CareRequirement.CoverageStatus.COMPLETE,
+                )
+                if demo_deliv is not None:
+                    attach_requirement_evidence(
+                        tenant=tenant,
+                        actor_membership=gestor_membership,
+                        requirement=req,
+                        service_delivery=demo_deliv,
+                        quantity=demo_deliv.quantity,
+                        unit_code=demo_deliv.unit_code,
+                        reason='Verificación inicial en seeder sintético.',
+                    )
+                    TraceEvent.objects.create(
+                        tenant=tenant,
+                        journey=journey,
+                        requirement=req,
+                        domain_event_id=demo_deliv.id,
+                        source=internal_source,
+                        event_type='orders.service_delivery.recorded',
+                        reference_type='service_delivery',
+                        reference_id=demo_deliv.id,
+                    )
+                rec, alert = evaluate_reconciliation(
+                    tenant=tenant,
+                    actor_membership=auditor_membership,
+                    rule=trace_rule,
+                    period_start=date(2026, 12, 1),
+                    period_end=date(2026, 12, 31),
+                    requirement=req,
+                    invoice_item=demo_inv_item,
+                    coverage=demo_cov,
+                )
+                if alert is None:
+                    alert = CareAlert.objects.create(
+                        tenant=tenant,
+                        requirement=req,
+                        reconciliation=rec,
+                        rule=trace_rule,
+                        fingerprint='0' * 64,
+                        severity='low',
+                        reason='Revisión operativa de control sintético en NOVO Trace.',
+                        status=CareAlert.Status.OPEN,
+                    )
+                act_on_care_alert(
+                    alert=alert,
+                    actor_membership=gestor_membership,
+                    action_type=AlertAction.ActionType.ASSIGN,
+                    reason='Asignación inicial de seguimiento sintético.',
+                    assigned_to=gestor_membership,
+                )
+
+        if not MetricSnapshot.objects.filter(tenant=tenant).exists():
+            MetricSnapshot.objects.create(
+                tenant=tenant,
+                metric_key='continuity_verified_rate',
+                metric_version=1,
+                period_start=date(2026, 12, 1),
+                period_end=date(2026, 12, 31),
+                dimensions={'branch': 'Sede Norte'},
+                numerator=Decimal('18.0000'),
+                denominator=Decimal('20.0000'),
+                unknown_count=2,
+            )
+
+        # 11. Eventos de auditoría inicial (audit_event)
         if not AuditEvent.objects.filter(tenant=tenant, action='seed.dev.bootstrap').exists():
             record_audit_event(
                 tenant=tenant,
@@ -845,6 +983,16 @@ class Command(BaseCommand):
             ('rda_submission', RdaSubmission),
             ('validation_run', ValidationRun),
             ('validation_result', ValidationResult),
+            ('source_coverage', SourceCoverage),
+            ('care_journey', CareJourney),
+            ('care_requirement', CareRequirement),
+            ('care_requirement_evidence', CareRequirementEvidence),
+            ('trace_event', TraceEvent),
+            ('reconciliation', Reconciliation),
+            ('reconciliation_evidence', ReconciliationEvidence),
+            ('care_alert', CareAlert),
+            ('alert_action', AlertAction),
+            ('metric_snapshot', MetricSnapshot),
         ]
 
         self.stdout.write('')

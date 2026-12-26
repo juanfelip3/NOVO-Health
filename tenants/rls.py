@@ -14,6 +14,9 @@ RLS_TENANT_TABLES: tuple[str, ...] = (
     'document',
     'outbox_event',
     'inbox_event',
+    'practitioner',
+    'service',
+    'practitioner_service',
 )
 
 

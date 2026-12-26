@@ -19,6 +19,10 @@ PERMISSIONS: dict[str, str] = {
     'core.audit.view': 'Consultar bitácora de auditoría institucional',
     'core.document.view': 'Consultar y descargar documentos autorizados',
     'core.document.manage': 'Cargar y versionar documentos privados',
+    'core.catalog.view': 'Consultar catálogos versionados (CIE, CUPS, medicamentos, territorios)',
+    'core.catalog.manage': 'Importar, aprobar y retirar versiones de catálogos',
+    'core.practitioner.view': 'Consultar profesionales, servicios y asignaciones',
+    'core.practitioner.manage': 'Registrar y gestionar profesionales, servicios y asignaciones',
     # Pacientes y Agenda
     'patients.view': 'Consultar directorio e identidad de pacientes',
     'patients.manage': 'Registrar y actualizar pacientes y afiliaciones',

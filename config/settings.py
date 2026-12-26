@@ -34,6 +34,8 @@ INSTALLED_APPS = [
     'audit',
     'documents',
     'events',
+    'terminology',
+    'practitioners',
 ]
 
 AUTH_USER_MODEL = 'accounts.User'
@@ -243,6 +245,8 @@ SPECTACULAR_SETTINGS = {
         {'name': 'Audit', 'description': 'Bitácora de auditoría institucional append-only'},
         {'name': 'Documents', 'description': 'Almacenamiento privado versionado con hash SHA-256'},
         {'name': 'Events', 'description': 'Eventos durables Transactional Outbox / Inbox'},
+        {'name': 'Catalogs', 'description': 'Catálogos versionados globales (CIE, CUPS, medicamentos, territorios)'},
+        {'name': 'Practitioners', 'description': 'Profesionales de salud, servicios por sede y asignaciones'},
     ],
 }
 

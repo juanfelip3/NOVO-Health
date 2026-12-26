@@ -26,6 +26,10 @@ ROLE_SPECS: list[dict] = [
             'core.grant.manage',
             'core.document.view',
             'core.document.manage',
+            'core.catalog.view',
+            'core.catalog.manage',
+            'core.practitioner.view',
+            'core.practitioner.manage',
         ],
     },
     {
@@ -34,6 +38,8 @@ ROLE_SPECS: list[dict] = [
         'full_name': 'Dr. Carlos Medicina General',
         'branch_name': 'Sede Norte',
         'permissions': [
+            'core.catalog.view',
+            'core.practitioner.view',
             'patients.view',
             'patients.record.view',
             'scheduling.view',
@@ -50,6 +56,8 @@ ROLE_SPECS: list[dict] = [
         'full_name': 'Laura Recepción',
         'branch_name': 'Sede Norte',
         'permissions': [
+            'core.catalog.view',
+            'core.practitioner.view',
             'patients.view',
             'patients.manage',
             'scheduling.view',
@@ -63,6 +71,7 @@ ROLE_SPECS: list[dict] = [
         'full_name': 'Mateo Facturación RIPS',
         'branch_name': None,
         'permissions': [
+            'core.catalog.view',
             'patients.view',
             'billing.view',
             'billing.manage',

@@ -43,6 +43,8 @@ urlpatterns = [
     path('api/v1/', include('audit.urls')),
     path('api/v1/', include('documents.urls')),
     path('api/v1/', include('events.urls')),
+    path('api/v1/', include('terminology.urls')),
+    path('api/v1/', include('practitioners.urls')),
 ]
 
 if settings.DEBUG:

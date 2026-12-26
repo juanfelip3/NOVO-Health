@@ -432,3 +432,49 @@ class TestSeedDevUsersCommand:
         operator = User.objects.get(email='operador@novohealth.local')
         assert operator.is_superuser is True
         assert Membership.objects.filter(user=operator).count() == 0
+
+    def test_seed_all_dev_populates_all_business_tables_idempotently(self, settings, tmp_path):
+        from audit.models import AuditEvent
+        from documents.models import Document
+        from events.models import InboxEvent, OutboxEvent
+        from patients.models import (
+            Affiliation,
+            Patient,
+            PatientAuthorization,
+            PatientIdentifier,
+            PatientIdentityCase,
+            Payer,
+        )
+        from practitioners.models import Practitioner, PractitionerService, Service
+        from terminology.models import CatalogItem, CatalogRelease
+
+        settings.DEBUG = True
+        settings.PRIVATE_STORAGE_ROOT = str(tmp_path / 'seed_storage')
+
+        call_command('seed_all_dev', password='TestSeedPassword!2026')
+        call_command('seed_all_dev', password='TestSeedPassword!2026')
+
+        for model_cls in (
+            Tenant,
+            Branch,
+            User,
+            Role,
+            Membership,
+            MembershipGrant,
+            AuditEvent,
+            Document,
+            OutboxEvent,
+            InboxEvent,
+            CatalogRelease,
+            CatalogItem,
+            Practitioner,
+            Service,
+            PractitionerService,
+            Payer,
+            Patient,
+            PatientIdentifier,
+            PatientIdentityCase,
+            Affiliation,
+            PatientAuthorization,
+        ):
+            assert model_cls.objects.count() >= 1, f'Tabla vacía: {model_cls._meta.db_table}'

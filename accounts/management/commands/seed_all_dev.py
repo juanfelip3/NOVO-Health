@@ -9,6 +9,18 @@ from django.db import transaction
 from accounts.models import Membership, MembershipGrant, Role, User
 from audit.models import AuditEvent
 from audit.services import record_audit_event
+from clinical.models import (
+    ClinicalAmendment,
+    ClinicalHistory,
+    ClinicalNote,
+    ClinicalTemplate,
+    Diagnosis,
+    Encounter,
+    EncounterSnapshot,
+    MedicalRecord,
+    Observation,
+)
+from clinical.services import close_encounter, create_clinical_amendment, open_encounter
 from documents.models import Document
 from documents.storage import store_private_document
 from events.models import InboxEvent, OutboxEvent
@@ -40,7 +52,7 @@ SAMPLE_JSON_BYTES = (
 class Command(BaseCommand):
     help = (
         'Ejecuta de forma idempotente todos los seeders sintéticos de desarrollo '
-        'y garantiza datos de muestra en las 21 tablas de negocio.'
+        'y garantiza datos de muestra en todas las tablas de negocio.'
     )
 
     def add_arguments(self, parser):
@@ -211,8 +223,9 @@ class Command(BaseCommand):
                 reason='Control medicina general (sintético)',
             )
 
-        if not Admission.objects.filter(tenant=tenant, patient=demo_patient).exists():
-            Admission.objects.create(
+        demo_admission = Admission.objects.filter(tenant=tenant, patient=demo_patient).first()
+        if demo_admission is None:
+            demo_admission = Admission.objects.create(
                 tenant=tenant,
                 patient=demo_patient,
                 appointment=demo_appt,
@@ -222,7 +235,93 @@ class Command(BaseCommand):
                 status=Admission.Status.OPEN,
             )
 
-        # 6. Eventos de auditoría inicial (audit_event)
+        # 6. Historia clínica sintética (9 tablas de clinical)
+        medico_membership = Membership.objects.get(
+            tenant=tenant, user__email='medico@novohealth.local'
+        )
+        template_mg, _ = ClinicalTemplate.objects.get_or_create(
+            tenant=tenant,
+            name='Consulta Externa Medicina General',
+            version=1,
+            defaults={
+                'specialty_code': 'MG',
+                'schema': {
+                    'required': ['motivo_consulta', 'enfermedad_actual', 'plan'],
+                    'fields': [
+                        'motivo_consulta',
+                        'enfermedad_actual',
+                        'examen_fisico',
+                        'analisis',
+                        'plan',
+                    ],
+                },
+                'status': ClinicalTemplate.Status.APPROVED,
+            },
+        )
+        if not Encounter.objects.filter(tenant=tenant, patient=demo_patient).exists():
+            cie_item = CatalogItem.objects.filter(
+                release__catalog_key='CIE10', release__status=CatalogRelease.Status.APPROVED
+            ).first()
+            enc = open_encounter(
+                tenant=tenant,
+                actor_membership=medico_membership,
+                patient=demo_patient,
+                practitioner=dr_carlos,
+                service=srv_mg_norte,
+                admission=demo_admission,
+                clinical_context={'modality': 'ambulatoria', 'origin': 'seed_all_dev'},
+            )
+            note = ClinicalNote.objects.create(
+                tenant=tenant,
+                encounter=enc,
+                template=template_mg,
+                author=dr_carlos,
+                note_type=ClinicalNote.NoteType.ANAMNESIS,
+                content={
+                    'motivo_consulta': 'Control ambulatorio preventivo (dato sintético).',
+                    'enfermedad_actual': 'Paciente asintomático en seguimiento periódico.',
+                    'examen_fisico': 'Signos vitales estables, sin hallazgos patológicos.',
+                    'analisis': 'Evolución favorable en control preventivo.',
+                    'plan': 'Continuar hábitos saludables y control programado.',
+                },
+            )
+            Observation.objects.create(
+                tenant=tenant,
+                encounter=enc,
+                local_code='BP_SYSTOLIC',
+                value_numeric=118,
+                unit_code='mmHg',
+                author=dr_carlos,
+            )
+            ClinicalHistory.objects.create(
+                tenant=tenant,
+                record=enc.record,
+                encounter=enc,
+                category=ClinicalHistory.Category.ALLERGY,
+                description='Sin alergias medicamentosas conocidas (registro sintético).',
+                status=ClinicalHistory.Status.ACTIVE,
+                recorded_by=dr_carlos,
+            )
+            Diagnosis.objects.create(
+                tenant=tenant,
+                encounter=enc,
+                code=cie_item,
+                diagnosis_role=Diagnosis.Role.PRIMARY,
+                diagnosis_type=Diagnosis.DiagnosisType.CONFIRMED_NEW,
+                author=dr_carlos,
+            )
+            close_encounter(encounter=enc, actor_membership=medico_membership)
+            note.refresh_from_db()
+            create_clinical_amendment(
+                tenant=tenant,
+                actor_membership=medico_membership,
+                note=note,
+                author=dr_carlos,
+                reason='Aclaración sintética de recomendaciones preventivas.',
+                content={'aclaracion': 'Se refuerza hidratación y signos de alarma generales.'},
+            )
+
+        # 7. Eventos de auditoría inicial (audit_event)
         if not AuditEvent.objects.filter(tenant=tenant, action='seed.dev.bootstrap').exists():
             record_audit_event(
                 tenant=tenant,
@@ -278,6 +377,15 @@ class Command(BaseCommand):
             ('schedule_block', ScheduleBlock),
             ('appointment', Appointment),
             ('admission', Admission),
+            ('medical_record', MedicalRecord),
+            ('clinical_template', ClinicalTemplate),
+            ('encounter', Encounter),
+            ('encounter_snapshot', EncounterSnapshot),
+            ('clinical_note', ClinicalNote),
+            ('clinical_amendment', ClinicalAmendment),
+            ('clinical_history', ClinicalHistory),
+            ('observation', Observation),
+            ('diagnosis', Diagnosis),
         ]
 
         self.stdout.write('')

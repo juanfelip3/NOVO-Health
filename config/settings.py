@@ -38,6 +38,7 @@ INSTALLED_APPS = [
     'practitioners',
     'patients',
     'scheduling',
+    'clinical',
 ]
 
 AUTH_USER_MODEL = 'accounts.User'
@@ -251,6 +252,7 @@ SPECTACULAR_SETTINGS = {
         {'name': 'Practitioners', 'description': 'Profesionales de salud, servicios por sede y asignaciones'},
         {'name': 'Patients', 'description': 'Identidad institucional de pacientes, deduplicación, afiliaciones y autorizaciones'},
         {'name': 'Scheduling', 'description': 'Bloques de agenda, citas concurrentes y admisiones'},
+        {'name': 'Clinical', 'description': 'Expedientes, atenciones, notas, diagnósticos, snapshots inmutables y adendas'},
     ],
 }
 

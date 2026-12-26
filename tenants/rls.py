@@ -26,6 +26,15 @@ RLS_TENANT_TABLES: tuple[str, ...] = (
     'schedule_block',
     'appointment',
     'admission',
+    'medical_record',
+    'clinical_template',
+    'encounter',
+    'encounter_snapshot',
+    'clinical_note',
+    'clinical_amendment',
+    'clinical_history',
+    'observation',
+    'diagnosis',
 )
 
 

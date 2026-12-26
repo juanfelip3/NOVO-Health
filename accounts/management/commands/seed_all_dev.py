@@ -68,6 +68,26 @@ from patients.models import (
     Payer,
 )
 from practitioners.models import Practitioner, PractitionerService, Service
+from regulatory.models import (
+    IntegrationAttempt,
+    IntegrationConfig,
+    IntegrationOperation,
+    RdaDocument,
+    RdaSubmission,
+    RegulatoryRelease,
+    RipsDocument,
+    RipsSubmission,
+    ValidationResult,
+    ValidationRule,
+    ValidationRun,
+)
+from regulatory.services import (
+    create_idempotent_operation,
+    generate_rda_document,
+    generate_rips_document,
+    prevalidate_rda_document,
+    prevalidate_rips_document,
+)
 from scheduling.models import Admission, Appointment, ScheduleBlock
 from tenants.models import Branch, Tenant
 from terminology.models import CatalogItem, CatalogRelease
@@ -570,7 +590,165 @@ class Command(BaseCommand):
                 amount=Decimal('40000.00'),
             )
 
-        # 9. Eventos de auditoría inicial (audit_event)
+        # 9. Regulación, RIPS JSON, FHIR/RDA e Integraciones (11 tablas de regulatory)
+        rips_rel = RegulatoryRelease.objects.filter(
+            standard=RegulatoryRelease.Standard.RIPS, version='2026.1-dev-sintetico'
+        ).first()
+        if rips_rel is None:
+            rips_rel = RegulatoryRelease.objects.create(
+                standard=RegulatoryRelease.Standard.RIPS,
+                version='2026.1-dev-sintetico',
+                norm_ref='Resolución 948 de 2026 (perfil conceptual de desarrollo)',
+                effective_from=date(2026, 1, 1),
+                manifest={'conceptual': True, 'catalogs': ['CIE10', 'CUPS', 'MEDICAMENTOS']},
+                status=RegulatoryRelease.Status.DRAFT,
+            )
+            ValidationRule.objects.create(
+                release=rips_rel,
+                rule_code='RIPS_INV_DRAFT',
+                origin=ValidationRule.Origin.INTERNAL,
+                severity=ValidationRule.Severity.ERROR,
+                description='La factura asociada debe estar emitida antes de presentar RIPS.',
+            )
+            ValidationRule.objects.create(
+                release=rips_rel,
+                rule_code='RIPS_MISSING_PATIENT',
+                origin=ValidationRule.Origin.INTERNAL,
+                severity=ValidationRule.Severity.WARNING,
+                description='Concepto facturado sin paciente individual asignado.',
+            )
+            rips_rel.status = RegulatoryRelease.Status.APPROVED
+            rips_rel.save()
+
+        fhir_rel = RegulatoryRelease.objects.filter(
+            standard=RegulatoryRelease.Standard.FHIR, version='IHCE-RDA-2026-dev'
+        ).first()
+        if fhir_rel is None:
+            fhir_rel = RegulatoryRelease.objects.create(
+                standard=RegulatoryRelease.Standard.FHIR,
+                version='IHCE-RDA-2026-dev',
+                norm_ref='Ley 2015 de 2020 / Resoluciones 866 y 1888 (perfil conceptual)',
+                effective_from=date(2026, 1, 1),
+                manifest={'fhir_version': 'R4', 'conceptual': True},
+                status=RegulatoryRelease.Status.DRAFT,
+            )
+            ValidationRule.objects.create(
+                release=fhir_rel,
+                rule_code='RDA_ENC_NOT_CLOSED',
+                origin=ValidationRule.Origin.INTERNAL,
+                severity=ValidationRule.Severity.ERROR,
+                description='La atención clínica debe estar cerrada antes de emitir un RDA.',
+            )
+            fhir_rel.status = RegulatoryRelease.Status.APPROVED
+            fhir_rel.save()
+
+        gov_source, _ = SourceSystem.objects.get_or_create(
+            tenant=tenant,
+            external_namespace='sandbox.minsalud.muv.ihce',
+            defaults={
+                'name': 'Ambiente Pruebas MUV / IHCE (Sandbox)',
+                'source_type': SourceSystem.SourceType.GOVERNMENT,
+            },
+        )
+        muv_cfg, _ = IntegrationConfig.objects.get_or_create(
+            tenant=tenant,
+            source=gov_source,
+            environment=IntegrationConfig.Environment.SANDBOX,
+            adapter_key='muv_rips_sandbox',
+            defaults={
+                'endpoint_ref': 'https://sandbox.sispro.example.co/muv/rips',
+                'secret_ref': 'env://MUV_SANDBOX_CREDENTIALS',  # nosec B105 — referencia lógica, no secreto
+                'enabled': False,
+            },
+        )
+        ihce_cfg, _ = IntegrationConfig.objects.get_or_create(
+            tenant=tenant,
+            source=gov_source,
+            environment=IntegrationConfig.Environment.SANDBOX,
+            adapter_key='ihce_fhir_sandbox',
+            defaults={
+                'endpoint_ref': 'https://sandbox.ihce.example.co/fhir/r4',
+                'secret_ref': 'env://IHCE_SANDBOX_CREDENTIALS',  # nosec B105 — referencia lógica, no secreto
+                'enabled': False,
+            },
+        )
+        auditor_membership = Membership.objects.get(
+            tenant=tenant, user__email='auditor@novohealth.local'
+        )
+        if not RipsDocument.objects.filter(tenant=tenant).exists():
+            demo_inv = Invoice.objects.filter(tenant=tenant).first()
+            rips_doc = generate_rips_document(
+                tenant=tenant,
+                actor_membership=facturador_membership,
+                release=rips_rel,
+                invoice=demo_inv,
+            )
+            run_rips = prevalidate_rips_document(
+                tenant=tenant,
+                actor_membership=facturador_membership,
+                rips_doc=rips_doc,
+            )
+            # Guardar al menos un hallazgo informativo para validar la tabla validation_result
+            if not ValidationResult.objects.filter(tenant=tenant).exists():
+                ValidationResult.objects.create(
+                    tenant=tenant,
+                    run=run_rips,
+                    rule_code='RIPS_PREVAL_OK',
+                    severity='info',
+                    path='$',
+                    message='Prevalidación local sin errores bloqueantes (no reemplaza MUV oficial).',
+                )
+            op_rips = create_idempotent_operation(
+                tenant=tenant,
+                actor_membership=facturador_membership,
+                config=muv_cfg,
+                operation_type='rips.submit_sandbox',
+                idempotency_key=f'rips-{rips_doc.id}',
+                request_document=rips_doc.json_document,
+            )
+            IntegrationAttempt.objects.create(
+                tenant=tenant,
+                operation=op_rips,
+                attempt_number=1,
+                outcome='queued_sandbox',
+            )
+            RipsSubmission.objects.create(
+                tenant=tenant,
+                rips=rips_doc,
+                operation=op_rips,
+                status=RipsSubmission.Status.PENDING,
+            )
+
+        if not RdaDocument.objects.filter(tenant=tenant).exists() and demo_encounter is not None:
+            rda_doc = generate_rda_document(
+                tenant=tenant,
+                actor_membership=auditor_membership,
+                release=fhir_rel,
+                patient=demo_patient,
+                kind=RdaDocument.Kind.OUTPATIENT,
+                encounter=demo_encounter,
+            )
+            prevalidate_rda_document(
+                tenant=tenant,
+                actor_membership=auditor_membership,
+                rda_doc=rda_doc,
+            )
+            op_rda = create_idempotent_operation(
+                tenant=tenant,
+                actor_membership=auditor_membership,
+                config=ihce_cfg,
+                operation_type='rda.submit_sandbox',
+                idempotency_key=f'rda-{rda_doc.id}',
+                request_document=rda_doc.payload_document,
+            )
+            RdaSubmission.objects.create(
+                tenant=tenant,
+                rda=rda_doc,
+                operation=op_rda,
+                status=RdaSubmission.Status.PENDING,
+            )
+
+        # 10. Eventos de auditoría inicial (audit_event)
         if not AuditEvent.objects.filter(tenant=tenant, action='seed.dev.bootstrap').exists():
             record_audit_event(
                 tenant=tenant,
@@ -656,6 +834,17 @@ class Command(BaseCommand):
             ('receivable', Receivable),
             ('payment', Payment),
             ('payment_allocation', PaymentAllocation),
+            ('regulatory_release', RegulatoryRelease),
+            ('validation_rule', ValidationRule),
+            ('integration_config', IntegrationConfig),
+            ('integration_operation', IntegrationOperation),
+            ('integration_attempt', IntegrationAttempt),
+            ('rips_document', RipsDocument),
+            ('rips_submission', RipsSubmission),
+            ('rda_document', RdaDocument),
+            ('rda_submission', RdaSubmission),
+            ('validation_run', ValidationRun),
+            ('validation_result', ValidationResult),
         ]
 
         self.stdout.write('')

@@ -56,6 +56,15 @@ RLS_TENANT_TABLES: tuple[str, ...] = (
     'receivable',
     'payment',
     'payment_allocation',
+    'integration_config',
+    'integration_operation',
+    'integration_attempt',
+    'rips_document',
+    'rips_submission',
+    'rda_document',
+    'rda_submission',
+    'validation_run',
+    'validation_result',
 )
 
 

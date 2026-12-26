@@ -482,6 +482,19 @@ class TestSeedDevUsersCommand:
             Payer,
         )
         from practitioners.models import Practitioner, PractitionerService, Service
+        from regulatory.models import (
+            IntegrationAttempt,
+            IntegrationConfig,
+            IntegrationOperation,
+            RdaDocument,
+            RdaSubmission,
+            RegulatoryRelease,
+            RipsDocument,
+            RipsSubmission,
+            ValidationResult,
+            ValidationRule,
+            ValidationRun,
+        )
         from scheduling.models import Admission, Appointment, ScheduleBlock
         from terminology.models import CatalogItem, CatalogRelease
 
@@ -546,5 +559,16 @@ class TestSeedDevUsersCommand:
             Receivable,
             Payment,
             PaymentAllocation,
+            RegulatoryRelease,
+            ValidationRule,
+            IntegrationConfig,
+            IntegrationOperation,
+            IntegrationAttempt,
+            RipsDocument,
+            RipsSubmission,
+            RdaDocument,
+            RdaSubmission,
+            ValidationRun,
+            ValidationResult,
         ):
             assert model_cls.objects.count() >= 1, f'Tabla vacía: {model_cls._meta.db_table}'

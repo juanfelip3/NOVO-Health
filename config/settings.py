@@ -41,6 +41,7 @@ INSTALLED_APPS = [
     'clinical',
     'orders',
     'billing',
+    'regulatory',
 ]
 
 AUTH_USER_MODEL = 'accounts.User'
@@ -245,6 +246,15 @@ SPECTACULAR_SETTINGS = {
         'ClaimResponseStatusEnum': 'billing.models.ClaimResponse.Status',
         'ContractStatusEnum': 'billing.models.Contract.Status',
         'ReceivableStatusEnum': 'billing.models.Receivable.Status',
+        'RegulatoryReleaseStatusEnum': 'regulatory.models.RegulatoryRelease.Status',
+        'IntegrationOperationStatusEnum': 'regulatory.models.IntegrationOperation.Status',
+        'RipsDocumentStatusEnum': 'regulatory.models.RipsDocument.Status',
+        'RipsSubmissionStatusEnum': 'regulatory.models.RipsSubmission.Status',
+        'RdaDocumentStatusEnum': 'regulatory.models.RdaDocument.Status',
+        'RdaSubmissionStatusEnum': 'regulatory.models.RdaSubmission.Status',
+        'ValidationRunStatusEnum': 'regulatory.models.ValidationRun.Status',
+        'ValidationRuleOriginEnum': 'regulatory.models.ValidationRule.Origin',
+        'ValidationRunOriginEnum': 'regulatory.models.ValidationRun.Origin',
     },
     'SWAGGER_UI_SETTINGS': {
         'deepLinking': True,
@@ -268,6 +278,7 @@ SPECTACULAR_SETTINGS = {
         {'name': 'Clinical', 'description': 'Expedientes, atenciones, notas, diagnósticos, snapshots inmutables y adendas'},
         {'name': 'Orders', 'description': 'Órdenes médicas, autorizaciones, prestaciones efectivas, dispensaciones y reversos'},
         {'name': 'Billing', 'description': 'Contratos, tarifas, prefacturas/FEV, asignaciones, ajustes, radicación, glosas y cartera'},
+        {'name': 'Regulatory', 'description': 'Versiones normativas, RIPS JSON, FHIR/RDA, prevalidaciones e integraciones externas'},
     ],
 }
 

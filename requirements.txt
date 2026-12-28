@@ -1,0 +1,33 @@
+# Core web & API
+Django==6.1.4
+djangorestframework==3.18.3
+django-environ==0.14.0
+django-cors-headers==4.9.0
+drf-spectacular==0.30.0
+drf-spectacular-sidecar==2026.10.1
+gunicorn==27.0.1
+
+# Database & Cache
+psycopg[binary,pool]==3.3.10
+django-redis==7.0.0
+django-filter==26.2
+
+# Async tasks
+celery==5.7.0
+redis==8.2.1
+
+# Security
+argon2-cffi==25.1.0
+cryptography==51.0.1
+pyotp==2.12.5
+defusedxml==0.7.1
+django-csp==4.0
+django-ratelimit==4.1.0
+filetype==1.2.0
+
+# Quality, testing & security auditing
+pytest==9.2.0
+pytest-django==4.14.0
+ruff==0.17.8
+bandit==1.9.4
+pip-audit==2.10.1
